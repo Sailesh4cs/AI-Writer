@@ -145,45 +145,52 @@ const Field: React.FC<{ sdk: any }> = ({ sdk }) => {
   };
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', minHeight: 300 }}>
-      {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: '#fff', border: '1px solid #D1D5DB', borderBottom: 'none', borderRadius: '6px 6px 0 0' }}>
-        <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('bold'); }}><b>B</b></button>
-        <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('italic'); }}><i>I</i></button>
-        <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('underline'); }}><u>U</u></button>
-        <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('insertUnorderedList'); }}>&#8226; List</button>
-        <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('insertOrderedList'); }}>1. List</button>
+    <div>
+      {/* ── Editor container (position:relative only needed for the floating AIWriterMenu) ── */}
+      <div ref={containerRef} style={{ position: 'relative' }}>
+        {/* Toolbar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: '#fff', border: '1px solid #D1D5DB', borderBottom: 'none', borderRadius: '6px 6px 0 0' }}>
+          <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('bold'); }}><b>B</b></button>
+          <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('italic'); }}><i>I</i></button>
+          <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('underline'); }}><u>U</u></button>
+          <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('insertUnorderedList'); }}>&#8226; List</button>
+          <button style={toolbarBtn} onMouseDown={e => { e.preventDefault(); document.execCommand('insertOrderedList'); }}>1. List</button>
+        </div>
+
+        {/* Placeholder shown when editor is empty */}
+        {isEmpty && (
+          <div style={{
+            position: 'absolute', top: 54, left: 17,
+            color: '#9CA3AF', fontSize: 14, pointerEvents: 'none', userSelect: 'none'
+          }}>
+            Start typing here...
+          </div>
+        )}
+
+        {/* Editable area */}
+        <div
+          ref={editorRef}
+          contentEditable={true}
+          suppressContentEditableWarning={true}
+          onInput={handleEditorInput}
+          style={{
+            minHeight: 200, padding: 16,
+            border: '1px solid #D1D5DB',
+            borderRadius: '0 0 6px 6px',
+            outline: 'none', fontSize: 14, lineHeight: 1.7,
+            color: '#111827', background: '#fff'
+          }}
+        />
+
+        {/* Floating selection menu */}
+        {menuVisible && (
+          <AIWriterMenu top={menuTop} left={menuLeft} onAIWriter={openModal} onClose={() => setMenuVisible(false)} />
+        )}
       </div>
 
-      {/* Placeholder shown when editor is empty */}
-      {isEmpty && (
-        <div style={{
-          position: 'absolute', top: 54, left: 17,
-          color: '#9CA3AF', fontSize: 14, pointerEvents: 'none', userSelect: 'none'
-        }}>
-          Start typing here...
-        </div>
-      )}
-
-      {/* Editable area — placeholder prop removed, handled via state above */}
-      <div
-        ref={editorRef}
-        contentEditable={true}
-        suppressContentEditableWarning={true}
-        onInput={handleEditorInput}
-        style={{
-          minHeight: 260, padding: 16,
-          border: '1px solid #D1D5DB',
-          borderRadius: '0 0 6px 6px',
-          outline: 'none', fontSize: 14, lineHeight: 1.7,
-          color: '#111827', background: '#fff'
-        }}
-      />
-
-      {menuVisible && (
-        <AIWriterMenu top={menuTop} left={menuLeft} onAIWriter={openModal} onClose={() => setMenuVisible(false)} />
-      )}
-
+      {/* ── AI Writer panel — rendered BELOW the editor as an inline block      ──
+           The iframe auto-resizer will expand to accommodate the full height,
+           so no scrolling is ever needed.                                       ── */}
       {modalOpen && (
         <AIWriterModal
           selectedText={selText} aiResult={aiResult} loading={loading}
