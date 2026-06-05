@@ -77,28 +77,38 @@ const Field: React.FC<{ sdk: any }> = ({ sdk }) => {
 
   const openModal = () => { setMenuVisible(false); setAiResult(''); setModalOpen(true); };
 
-  const runAction = async (action: string) => {
+const runAction = async (action: string) => {
     setLoading(true); setAiResult('');
-    const params: any = (await sdk.app.getParameters()) || {};
-    const apiKey: string = params.openAiApiKey || '';
-    const model:  string = params.aiModel || 'gpt-4';
-
-    if (!apiKey || apiKey.startsWith('sk-your')) {
-      setAiResult('No API key configured. Please go to App Configuration and add your OpenAI key.');
-      setLoading(false); return;
-    }
 
     const prompt = (PROMPTS[action] || '') + '"' + selText + '"';
 
     try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      // Call My AI Portal Azure Function
+      const res = await fetch('http://localhost:7024/api/assistant/aiwriter', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 1500, messages: [{ role: 'user', content: prompt }] })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          temperature: 0.7,
+          max_tokens: 1500,
+          messages: [{ role: 'user', content: prompt }]
+        })
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || 'API error'); }
       const data = await res.json();
-      setAiResult(data.choices[0].message.content.trim());
+      // Handle both { result: "..." } and OpenAI choices shape
+      const raw  = data.result;
+    // Portal wraps result as a JSON string — parse it if needed
+    const parsed = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch { return raw; } })() : raw;
+    const messages = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.result)
+        ? parsed.result
+        : null;
+    const text = messages
+      ? (messages.find((m: any) => m.role === 'assistant')?.content ?? messages[messages.length - 1]?.content ?? '')
+      : (typeof parsed === 'string' ? parsed : (data.choices?.[0]?.message?.content ?? ''));
+    setAiResult(text.trim());
+
     } catch (err: any) {
       setAiResult('Error: ' + err.message);
     } finally {
