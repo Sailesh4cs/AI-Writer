@@ -15,36 +15,30 @@ const ACTIONS: { label: string; emoji: string }[] = [
   { label:'Make Longer',                emoji:'up'      },
   { label:'Fix Grammar',                emoji:'check'   },
   { label:'Change Tone (Professional)', emoji:'brief'   },
-  { label:'Change Tone (Casual)',       emoji:'smile'   },
-  { label:'Summarize',                  emoji:'doc'     },
-  { label:'Translate to Spanish',       emoji:'es'      },
-  { label:'Translate to French',        emoji:'fr'      },
+  { label:'Change Tone (Casual)',       emoji:'smile'   }
 ];
 
 const EM: Record<string,string> = {
   sparkle:'sparkle', down:'down', up:'up', check:'check',
-  brief:'brief', smile:'smile', doc:'doc', es:'es', fr:'fr'
+  brief:'brief', smile:'smile'
 };
 
 const ICONS: Record<string,string> = {
   'Improve Writing':'improve','Make Shorter':'shorter','Make Longer':'longer',
   'Fix Grammar':'grammar','Change Tone (Professional)':'pro',
-  'Change Tone (Casual)':'casual','Summarize':'summarize',
-  'Translate to Spanish':'spanish','Translate to French':'french'
+  'Change Tone (Casual)':'casual'
 };
 
 const EMOJIS: Record<string,string> = {
   'Improve Writing':'improve','Make Shorter':'shorter','Make Longer':'longer',
   'Fix Grammar':'grammar','Change Tone (Professional)':'pro',
-  'Change Tone (Casual)':'casual','Summarize':'summarize',
-  'Translate to Spanish':'spanish','Translate to French':'french'
+  'Change Tone (Casual)':'casual'
 };
 
 const EMOJI_CHAR: Record<string,string> = {
   'Improve Writing':'✨','Make Shorter':'📉','Make Longer':'📈',
   'Fix Grammar':'✅','Change Tone (Professional)':'💼',
-  'Change Tone (Casual)':'😊','Summarize':'📝',
-  'Translate to Spanish':'🇪🇸','Translate to French':'🇫🇷'
+  'Change Tone (Casual)':'😊'
 };
 
 const AIWriterModal: React.FC<Props> = ({
