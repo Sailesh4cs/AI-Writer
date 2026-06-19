@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Contentful AI Writer",
+  "version": "1.0.0",
+  "description": "AI writing assistant for Contentful entry pages. Activates only on app.contentful.com after backend user validation.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://app.contentful.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://app.contentful.com/*"],
+      "js": ["content/contentScript.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Contentful AI Writer",
+    "default_icon": {
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
