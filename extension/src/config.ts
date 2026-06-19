@@ -36,11 +36,11 @@ export async function setConfig(partial: Partial<ExtensionConfig>): Promise<void
 
 // ─── Debug Logger ─────────────────────────────────────────────────────────────
 
-let _debugEnabled = false;
+let _debugEnabled = true; // Temporary override for troubleshooting
 const PREFIX = '[AI Writer]';
 
 export function initLogger(debugMode: boolean): void {
-  _debugEnabled = debugMode;
+  // _debugEnabled = debugMode; // Ignored for now, always log
 }
 
 /** Verbose logging — only emitted when debugMode is on */

@@ -14,10 +14,9 @@
       });
     });
   }
-  var _debugEnabled = false;
+  var _debugEnabled = true;
   var PREFIX = "[AI Writer]";
   function initLogger(debugMode) {
-    _debugEnabled = debugMode;
   }
   function log(message, ...args) {
     if (_debugEnabled) {
@@ -34,82 +33,26 @@
   }
 
   // src/auth/sessionExtractor.ts
-  var AUTH0_KEY_PREFIX = "@@auth0spajs@@";
-  function decodeJwtPayload(jwt) {
-    try {
-      const parts = jwt.split(".");
-      if (parts.length !== 3) return null;
-      const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-      const padded = base64 + "===".slice((base64.length + 3) % 4);
-      return JSON.parse(atob(padded));
-    } catch {
-      return null;
-    }
-  }
-  function buildIdentity(user) {
-    if (typeof user.email !== "string" || !user.email) return null;
-    return {
-      email: user.email,
-      name: typeof user.name === "string" ? user.name : void 0,
-      sub: typeof user.sub === "string" ? user.sub : void 0
-    };
-  }
   function extractContentfulUser() {
     try {
-      const auth0Keys = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key?.startsWith(AUTH0_KEY_PREFIX)) {
-          auth0Keys.push(key);
-        }
-      }
-      if (auth0Keys.length === 0) {
-        warn("No Auth0 localStorage keys found \u2014 user may not be logged into Contentful");
-        return null;
-      }
-      log(`Found ${auth0Keys.length} Auth0 session key(s)`);
-      for (const key of auth0Keys) {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        let entry;
+      const directEmail = localStorage.getItem("email")?.trim();
+      if (directEmail && directEmail.includes("@")) {
+        log(`User extracted via 'email' key: ${directEmail}`);
+        let name;
         try {
-          entry = JSON.parse(raw);
+          const traits = localStorage.getItem("ajs_user_traits");
+          if (traits) {
+            const parsed = JSON.parse(traits);
+            if (typeof parsed["name"] === "string") name = parsed["name"];
+            else if (typeof parsed["firstName"] === "string") {
+              name = [parsed["firstName"], parsed["lastName"]].filter(Boolean).join(" ");
+            }
+          }
         } catch {
-          warn(`Failed to parse Auth0 cache for key: ${key}`);
-          continue;
         }
-        const decoded = entry.body?.decodedToken?.user;
-        if (decoded) {
-          const identity = buildIdentity(decoded);
-          if (identity) {
-            log(`User extracted via decodedToken.user: ${identity.email}`);
-            return identity;
-          }
-        }
-        const idToken = entry.body?.id_token;
-        if (idToken) {
-          const payload = decodeJwtPayload(idToken);
-          if (payload) {
-            const identity = buildIdentity(payload);
-            if (identity) {
-              log(`User extracted via id_token JWT: ${identity.email}`);
-              return identity;
-            }
-          }
-        }
-        const accessToken = entry.body?.access_token;
-        if (accessToken) {
-          const payload = decodeJwtPayload(accessToken);
-          if (payload) {
-            const identity = buildIdentity(payload);
-            if (identity) {
-              log(`User extracted via access_token JWT: ${identity.email}`);
-              return identity;
-            }
-          }
-        }
+        return { email: directEmail, name };
       }
-      warn("Auth0 session keys found but no email could be extracted");
+      warn("Could not extract user identity from any known localStorage key");
       return null;
     } catch (err) {
       warn("Unexpected error accessing localStorage:", err);
@@ -164,10 +107,10 @@
   }
   async function validateUser(config, userIdentity) {
     if (!userIdentity) {
-      log("validateUser: no identity available, skipping network call");
+      log("validateUser: no Contentful session found in localStorage \u2014 extension will not activate");
       return { authorized: false, reason: "no_session" };
     }
-    log(`validateUser: checking ${userIdentity.email}`);
+    log(`validateUser: calling /validate for ${userIdentity.email}`);
     const body = {
       email: userIdentity.email,
       name: userIdentity.name,
@@ -1181,6 +1124,7 @@
       this.activePanel = null;
       this.currentSelection = null;
       this.authorized = false;
+      this.listenersRegistered = false;
     }
     async init() {
       if (location.hostname !== "app.contentful.com") {
@@ -1192,22 +1136,30 @@
       log("Initializing AI Writer extension...");
       await this.runValidationGate();
       this.hookHistoryApi();
-      if (this.authorized) {
-        document.addEventListener("mouseup", this.onMouseUp.bind(this));
-        document.addEventListener("mousedown", this.onMouseDown.bind(this));
-        document.addEventListener("selectionchange", this.onSelectionChange.bind(this));
-        log("AI Writer is ACTIVE \u2705");
-      }
     }
-    async runValidationGate() {
+    async runValidationGate(attempt = 1) {
+      const MAX_ATTEMPTS = 3;
+      const RETRY_DELAY_MS = 2e3;
       const identity = extractContentfulUser();
       const result = await validateUser(this.config, identity);
       this.authorized = result.authorized;
       if (!this.authorized) {
+        if (result.reason === "no_session" && attempt < MAX_ATTEMPTS) {
+          warn(`Validation attempt ${attempt} failed (no_session). Retrying in ${RETRY_DELAY_MS}ms...`);
+          await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+          return this.runValidationGate(attempt + 1);
+        }
         warn(`AI Writer validation failed: ${result.reason}. Extension will remain silent.`);
         this.destroyUI();
-      } else {
-        log(`User validated as ${identity?.email}`);
+        return;
+      }
+      log(`User validated as: ${identity?.email ?? "dev@localhost"} \u2705`);
+      if (!this.listenersRegistered) {
+        document.addEventListener("mouseup", this.onMouseUp.bind(this));
+        document.addEventListener("mousedown", this.onMouseDown.bind(this));
+        document.addEventListener("selectionchange", this.onSelectionChange.bind(this));
+        this.listenersRegistered = true;
+        log("AI Writer is ACTIVE \u2705");
       }
     }
     hookHistoryApi() {

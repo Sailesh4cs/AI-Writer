@@ -1,4 +1,4 @@
-import http from 'http';
+const http = require('http');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Simple Mock Backend for Extension Development
@@ -6,12 +6,6 @@ import http from 'http';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const PORT = 7024;
-
-// Add any emails here to simulate the "allowlist"
-const AUTHORIZED_EMAILS = [
-  'admin@contentful.com',
-  'editor@company.com'
-];
 
 const server = http.createServer((req, res) => {
   // CORS headers
@@ -33,14 +27,14 @@ const server = http.createServer((req, res) => {
       try {
         const payload = JSON.parse(body);
         console.log('\n[Validate] Received request:', payload);
-        
+
         // Mock authorization logic:
         // Accept ANY email that contains "@" for local testing ease, OR enforce the list.
         // We'll enforce a fake list, but auto-approve any string containing 'test' or '@'
         const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
-        
+
         const isAllowed = email.includes('@'); // For local mock, accept any valid-looking email
-        
+
         if (isAllowed) {
           console.log(`[Validate] ✅ Authorized: ${email}`);
           res.writeHead(200, { 'Content-Type': 'application/json' });

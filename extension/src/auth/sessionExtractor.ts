@@ -90,72 +90,30 @@ function buildIdentity(user: Auth0UserPayload): UserIdentity | null {
  */
 export function extractContentfulUser(): UserIdentity | null {
   try {
-    const auth0Keys: string[] = [];
+    // ── Strategy 1: Direct 'email' key ────────────────────────────────────────
+    // Contentful stores the logged-in user's email directly in localStorage
+    // under the key 'email'. This is the most reliable source.
+    const directEmail = localStorage.getItem('email')?.trim();
+    if (directEmail && directEmail.includes('@')) {
+      log(`User extracted via 'email' key: ${directEmail}`);
 
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(AUTH0_KEY_PREFIX)) {
-        auth0Keys.push(key);
-      }
-    }
-
-    if (auth0Keys.length === 0) {
-      warn('No Auth0 localStorage keys found — user may not be logged into Contentful');
-      return null;
-    }
-
-    log(`Found ${auth0Keys.length} Auth0 session key(s)`);
-
-    for (const key of auth0Keys) {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-
-      let entry: Auth0CacheEntry;
+      // Try to get name from ajs_user_traits if available
+      let name: string | undefined;
       try {
-        entry = JSON.parse(raw) as Auth0CacheEntry;
-      } catch {
-        warn(`Failed to parse Auth0 cache for key: ${key}`);
-        continue;
-      }
-
-      // ── Strategy 1: decodedToken.user (already parsed by Auth0 SPA JS) ────
-      const decoded = entry.body?.decodedToken?.user;
-      if (decoded) {
-        const identity = buildIdentity(decoded);
-        if (identity) {
-          log(`User extracted via decodedToken.user: ${identity.email}`);
-          return identity;
-        }
-      }
-
-      // ── Strategy 2: decode id_token JWT payload ───────────────────────────
-      const idToken = entry.body?.id_token;
-      if (idToken) {
-        const payload = decodeJwtPayload(idToken);
-        if (payload) {
-          const identity = buildIdentity(payload);
-          if (identity) {
-            log(`User extracted via id_token JWT: ${identity.email}`);
-            return identity;
+        const traits = localStorage.getItem('ajs_user_traits');
+        if (traits) {
+          const parsed = JSON.parse(traits) as Record<string, unknown>;
+          if (typeof parsed['name'] === 'string') name = parsed['name'];
+          else if (typeof parsed['firstName'] === 'string') {
+            name = [parsed['firstName'], parsed['lastName']].filter(Boolean).join(' ');
           }
         }
-      }
+      } catch { /* traits parse failure is non-fatal */ }
 
-      // ── Strategy 3: decode access_token JWT payload (last resort) ─────────
-      const accessToken = entry.body?.access_token;
-      if (accessToken) {
-        const payload = decodeJwtPayload(accessToken);
-        if (payload) {
-          const identity = buildIdentity(payload);
-          if (identity) {
-            log(`User extracted via access_token JWT: ${identity.email}`);
-            return identity;
-          }
-        }
-      }
+      return { email: directEmail, name };
     }
 
-    warn('Auth0 session keys found but no email could be extracted');
+    warn('Could not extract user identity from any known localStorage key');
     return null;
 
   } catch (err) {
@@ -163,3 +121,4 @@ export function extractContentfulUser(): UserIdentity | null {
     return null;
   }
 }
+

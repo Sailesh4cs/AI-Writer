@@ -31,6 +31,7 @@ class ContentfulAIWriterApp {
   private activePanel: AIPanel | null = null;
   private currentSelection: SelectionResult | null = null;
   private authorized = false;
+  private listenersRegistered = false;
 
   async init() {
     // 1. Runtime Hostname Guard
@@ -45,32 +46,47 @@ class ContentfulAIWriterApp {
 
     log('Initializing AI Writer extension...');
 
-    // 3. User Validation Gate
+    // 3. User Validation Gate (retries on no_session up to 3×)
     await this.runValidationGate();
 
     // 4. Hook into SPA navigation to re-validate
     this.hookHistoryApi();
-
-    // 5. Register global listeners (only if authorized)
-    if (this.authorized) {
-      document.addEventListener('mouseup', this.onMouseUp.bind(this));
-      document.addEventListener('mousedown', this.onMouseDown.bind(this));
-      document.addEventListener('selectionchange', this.onSelectionChange.bind(this));
-      log('AI Writer is ACTIVE ✅');
-    }
   }
 
-  private async runValidationGate() {
+  private async runValidationGate(attempt = 1) {
+    const MAX_ATTEMPTS = 3;
+    const RETRY_DELAY_MS = 2000;
+
     const identity = extractContentfulUser();
     const result = await validateUser(this.config, identity);
 
     this.authorized = result.authorized;
 
     if (!this.authorized) {
+      // If we have no session yet, retry — Contentful SPA may not have
+      // written the Auth0 token to localStorage yet on first load
+      if (result.reason === 'no_session' && attempt < MAX_ATTEMPTS) {
+        warn(`Validation attempt ${attempt} failed (no_session). Retrying in ${RETRY_DELAY_MS}ms...`);
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+        return this.runValidationGate(attempt + 1);
+      }
+
       warn(`AI Writer validation failed: ${result.reason}. Extension will remain silent.`);
+
+      // If we were previously active, tear down UI
       this.destroyUI();
-    } else {
-      log(`User validated as ${identity?.email}`);
+      return;
+    }
+
+    log(`User validated as: ${identity?.email ?? 'dev@localhost'} ✅`);
+
+    // Register listeners only once
+    if (!this.listenersRegistered) {
+      document.addEventListener('mouseup', this.onMouseUp.bind(this));
+      document.addEventListener('mousedown', this.onMouseDown.bind(this));
+      document.addEventListener('selectionchange', this.onSelectionChange.bind(this));
+      this.listenersRegistered = true;
+      log('AI Writer is ACTIVE ✅');
     }
   }
 

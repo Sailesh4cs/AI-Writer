@@ -110,12 +110,17 @@ export async function validateUser(
   config: ExtensionConfig,
   userIdentity: UserIdentity | null
 ): Promise<ValidationResult> {
+
+  // If no Contentful session was found in localStorage, stay silent.
+  // This is the same behaviour in both local dev and production.
+  // To test locally: make sure you are logged into app.contentful.com,
+  // then the Auth0 session keys will be present in localStorage.
   if (!userIdentity) {
-    log('validateUser: no identity available, skipping network call');
+    log('validateUser: no Contentful session found in localStorage — extension will not activate');
     return { authorized: false, reason: 'no_session' };
   }
 
-  log(`validateUser: checking ${userIdentity.email}`);
+  log(`validateUser: calling /validate for ${userIdentity.email}`);
 
   const body: ValidateRequestBody = {
     email: userIdentity.email,
