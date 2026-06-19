@@ -44,73 +44,48 @@ export const contentEditableAdapter: FieldAdapter = {
   replace(
     el: HTMLElement,
     newText: string,
-    savedRange?: Range | null,
-    _selectionStart?: number,
-    _selectionEnd?: number
+    savedRange?: Range | null
   ): boolean {
     if (!savedRange) {
-      warn('contentEditableAdapter.replace: no savedRange provided — aborting');
-      return false;
-    }
-
-    // Guard: verify the saved range is still attached to the live document.
-    // If Contentful re-rendered the editor since selection was made, the
-    // range's nodes will be detached and we must not proceed.
-    if (!document.body.contains(savedRange.commonAncestorContainer)) {
-      warn('contentEditableAdapter.replace: savedRange nodes are detached from document — aborting');
-      return false;
-    }
-
-    // Guard: verify the range is still within our target editor element
-    if (!el.contains(savedRange.commonAncestorContainer)) {
-      warn('contentEditableAdapter.replace: savedRange is outside the editor element — aborting');
+      warn('contentEditableAdapter.replace: no savedRange provided');
       return false;
     }
 
     try {
-      // Focus the editor so that DOM mutations are recognized by Slate
+      // 1. Focus the editor. This triggers Slate to restore its internal selection
+      // to where it was before the AI Panel stole focus.
       el.focus();
 
-      // Restore the saved selection
-      const sel = window.getSelection();
-      if (!sel) {
-        warn('contentEditableAdapter.replace: window.getSelection() returned null');
-        return false;
-      }
+      // 2. We use a simulated 'paste' event to insert the text.
+      // Why? Slate.js maintains a virtual document model. Direct DOM mutations or
+      // even document.execCommand('insertText') often fail to update Slate's React
+      // state, leading to issues where the text can't be edited and the page
+      // doesn't register as "Changed".
+      // By simulating a paste, we trigger Slate's own rich-text insertion logic!
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData('text/plain', newText);
 
-      sel.removeAllRanges();
-      sel.addRange(savedRange);
-
-      // Delete the selected content and insert a plain text node.
-      // SECURITY: createTextNode is safe — content is set as text, not HTML.
-      // XSS injection from the API response is impossible via this path.
-      savedRange.deleteContents();
-      const textNode = document.createTextNode(newText);
-      savedRange.insertNode(textNode);
-
-      // Collapse selection to end of inserted text
-      savedRange.setStartAfter(textNode);
-      savedRange.setEndAfter(textNode);
-      sel.removeAllRanges();
-      sel.addRange(savedRange);
-
-      // Normalize merges adjacent text nodes — helps Slate re-parse the model
-      el.normalize();
-
-      // Dispatch InputEvent — Slate and React listen via MutationObserver,
-      // but the InputEvent can trigger additional re-sync paths.
-      el.dispatchEvent(new InputEvent('input', {
+      const pasteEvent = new ClipboardEvent('paste', {
+        clipboardData: dataTransfer,
         bubbles: true,
         cancelable: true,
-        inputType: 'insertText',
-        data: newText,
-      }));
+      });
 
-      log(`contentEditableAdapter: replaced selection with "${newText.slice(0, 40)}"`);
+      // Dispatch the paste event. Slate's event listener will catch this,
+      // prevent the default browser behavior, and insert the text into its model.
+      const wasCanceled = !el.dispatchEvent(pasteEvent);
+
+      if (!wasCanceled) {
+        // If the event wasn't canceled, Slate didn't handle it. Fallback to execCommand.
+        warn('Paste event was not intercepted by Slate. Falling back to execCommand.');
+        document.execCommand('insertText', false, newText);
+      }
+
+      log(`contentEditableAdapter: replaced selection via paste with "${newText.slice(0, 40)}..."`);
       return true;
 
     } catch (err) {
-      warn('contentEditableAdapter.replace: unexpected error during replacement:', err);
+      warn('contentEditableAdapter.replace: unexpected error:', err);
       return false;
     }
   },

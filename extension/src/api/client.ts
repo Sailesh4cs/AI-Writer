@@ -35,10 +35,29 @@ export class AIApiClient {
       // In the future, if a TokenProvider is used, add the Authorization header here
       // if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      const PROMPTS: Record<string, string> = {
+        'Improve Writing': 'Improve the writing quality. Return only the improved text, no explanation: ',
+        'Make Shorter': 'Make the following text shorter and more concise. Return only the result: ',
+        'Make Longer': 'Expand the following text with more detail. Return only the result: ',
+        'Fix Grammar': 'Fix all grammar and spelling errors. Return only the corrected text: ',
+        'Change Tone': `Rewrite in a ${request.tone || 'professional'} tone. Return only the rewritten text: `
+      };
+
+      // Exactly match the prompt format from Field.tsx
+      const promptText = (PROMPTS[request.action] || `Please process this text (${request.action}): `) + '"' + request.selectedText + '"';
+
+      const payload = {
+        temperature: 0.7,
+        max_tokens: 1500,
+        messages: [
+          { role: 'user', content: promptText }
+        ]
+      };
+
       const response = await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify(request),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
 
@@ -58,9 +77,9 @@ export class AIApiClient {
         }
       }
 
-      let data: unknown;
+      let data: Record<string, unknown>;
       try {
-         data = await response.json();
+         data = await response.json() as Record<string, unknown>;
       } catch (err) {
          throw new AIAPIError('Failed to parse response from server.', 'invalid_response');
       }
@@ -71,23 +90,31 @@ export class AIApiClient {
         throw new AIAPIError('Invalid response format from server.', 'invalid_response');
       }
 
-      // We expect the backend to return { transformedText: "..." }
-      const typedData = data as Record<string, unknown>;
-      const transformedText = typedData['transformedText'];
+      // Handle both { result: "..." } and OpenAI choices shape (copied from working React app)
+      const raw = data['result'];
+      
+      // Portal wraps result as a JSON string — parse it if needed
+      const parsed = typeof raw === 'string' ? (() => { 
+        try { return JSON.parse(raw); } catch { return raw; } 
+      })() : raw;
 
-      if (typeof transformedText !== 'string' || !transformedText.trim()) {
-         // Also handle the legacy fallback from the older app (which returned 'result' or choices array)
-         // but strictly prefer 'transformedText' for the new API contract.
-         const fallbackResult = typedData['result'];
-         if (typeof fallbackResult === 'string' && fallbackResult.trim()) {
-           return { transformedText: fallbackResult.trim() };
-         }
+      const messages = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray((parsed as Record<string, unknown> | null)?.result)
+          ? (parsed as Record<string, unknown>).result
+          : null;
+
+      const text = messages
+        ? (messages.find((m: any) => m.role === 'assistant')?.content ?? messages[messages.length - 1]?.content ?? '')
+        : (typeof parsed === 'string' ? parsed : ((data['choices'] as any[])?.[0]?.message?.content ?? ''));
+
+      if (typeof text !== 'string' || !text.trim()) {
          throw new AIAPIError('The AI returned an empty or invalid response.', 'empty_response');
       }
 
       return {
-        transformedText: transformedText.trim(),
-        metadata: typedData['metadata'] as AIResponse['metadata'],
+        transformedText: text.trim(),
+        metadata: data['metadata'] as AIResponse['metadata'],
       };
 
     } catch (err) {

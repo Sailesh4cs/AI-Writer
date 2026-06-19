@@ -340,46 +340,29 @@
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
       return sel.toString().trim() || null;
     },
-    replace(el, newText, savedRange, _selectionStart, _selectionEnd) {
+    replace(el, newText, savedRange) {
       if (!savedRange) {
-        warn("contentEditableAdapter.replace: no savedRange provided \u2014 aborting");
-        return false;
-      }
-      if (!document.body.contains(savedRange.commonAncestorContainer)) {
-        warn("contentEditableAdapter.replace: savedRange nodes are detached from document \u2014 aborting");
-        return false;
-      }
-      if (!el.contains(savedRange.commonAncestorContainer)) {
-        warn("contentEditableAdapter.replace: savedRange is outside the editor element \u2014 aborting");
+        warn("contentEditableAdapter.replace: no savedRange provided");
         return false;
       }
       try {
         el.focus();
-        const sel = window.getSelection();
-        if (!sel) {
-          warn("contentEditableAdapter.replace: window.getSelection() returned null");
-          return false;
-        }
-        sel.removeAllRanges();
-        sel.addRange(savedRange);
-        savedRange.deleteContents();
-        const textNode = document.createTextNode(newText);
-        savedRange.insertNode(textNode);
-        savedRange.setStartAfter(textNode);
-        savedRange.setEndAfter(textNode);
-        sel.removeAllRanges();
-        sel.addRange(savedRange);
-        el.normalize();
-        el.dispatchEvent(new InputEvent("input", {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.setData("text/plain", newText);
+        const pasteEvent = new ClipboardEvent("paste", {
+          clipboardData: dataTransfer,
           bubbles: true,
-          cancelable: true,
-          inputType: "insertText",
-          data: newText
-        }));
-        log(`contentEditableAdapter: replaced selection with "${newText.slice(0, 40)}"`);
+          cancelable: true
+        });
+        const wasCanceled = !el.dispatchEvent(pasteEvent);
+        if (!wasCanceled) {
+          warn("Paste event was not intercepted by Slate. Falling back to execCommand.");
+          document.execCommand("insertText", false, newText);
+        }
+        log(`contentEditableAdapter: replaced selection via paste with "${newText.slice(0, 40)}..."`);
         return true;
       } catch (err) {
-        warn("contentEditableAdapter.replace: unexpected error during replacement:", err);
+        warn("contentEditableAdapter.replace: unexpected error:", err);
         return false;
       }
     }
@@ -1056,10 +1039,25 @@
         const headers = {
           "Content-Type": "application/json"
         };
+        const PROMPTS = {
+          "Improve Writing": "Improve the writing quality. Return only the improved text, no explanation: ",
+          "Make Shorter": "Make the following text shorter and more concise. Return only the result: ",
+          "Make Longer": "Expand the following text with more detail. Return only the result: ",
+          "Fix Grammar": "Fix all grammar and spelling errors. Return only the corrected text: ",
+          "Change Tone": `Rewrite in a ${request.tone || "professional"} tone. Return only the rewritten text: `
+        };
+        const promptText = (PROMPTS[request.action] || `Please process this text (${request.action}): `) + '"' + request.selectedText + '"';
+        const payload = {
+          temperature: 0.7,
+          max_tokens: 1500,
+          messages: [
+            { role: "user", content: promptText }
+          ]
+        };
         const response = await fetch(url, {
           method: "POST",
           headers,
-          body: JSON.stringify(request),
+          body: JSON.stringify(payload),
           signal: controller.signal
         });
         clearTimeout(timeoutId);
@@ -1085,18 +1083,22 @@
         if (!data || typeof data !== "object") {
           throw new AIAPIError("Invalid response format from server.", "invalid_response");
         }
-        const typedData = data;
-        const transformedText = typedData["transformedText"];
-        if (typeof transformedText !== "string" || !transformedText.trim()) {
-          const fallbackResult = typedData["result"];
-          if (typeof fallbackResult === "string" && fallbackResult.trim()) {
-            return { transformedText: fallbackResult.trim() };
+        const raw = data["result"];
+        const parsed = typeof raw === "string" ? (() => {
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return raw;
           }
+        })() : raw;
+        const messages = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.result) ? parsed.result : null;
+        const text = messages ? messages.find((m) => m.role === "assistant")?.content ?? messages[messages.length - 1]?.content ?? "" : typeof parsed === "string" ? parsed : data["choices"]?.[0]?.message?.content ?? "";
+        if (typeof text !== "string" || !text.trim()) {
           throw new AIAPIError("The AI returned an empty or invalid response.", "empty_response");
         }
         return {
-          transformedText: transformedText.trim(),
-          metadata: typedData["metadata"]
+          transformedText: text.trim(),
+          metadata: data["metadata"]
         };
       } catch (err) {
         clearTimeout(timeoutId);
