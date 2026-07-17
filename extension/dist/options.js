@@ -1,6 +1,7 @@
 // src/config.ts
 var DEFAULTS = {
-  apiBaseUrl: "http://localhost:7024",
+  // apiBaseUrl: 'http://localhost:7024',
+  apiBaseUrl: "https://func-ingka-ai-integration-api-test-a7cvgdhkexeda6gk.westeurope-01.azurewebsites.net",
   debugMode: false
 };
 var STORAGE_KEY = "ai_writer_cfg_v1";

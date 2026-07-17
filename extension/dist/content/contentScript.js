@@ -2,7 +2,8 @@
 (() => {
   // src/config.ts
   var DEFAULTS = {
-    apiBaseUrl: "http://localhost:7024",
+    // apiBaseUrl: 'http://localhost:7024',
+    apiBaseUrl: "https://func-ingka-ai-integration-api-test-a7cvgdhkexeda6gk.westeurope-01.azurewebsites.net",
     debugMode: false
   };
   var STORAGE_KEY = "ai_writer_cfg_v1";
@@ -61,64 +62,8 @@
   }
 
   // src/auth/userValidator.ts
-  var VALIDATE_TIMEOUT_MS = 8e3;
-  async function callValidateEndpoint(config, body) {
-    const url = `${config.apiBaseUrl}/api/assistant/validate`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), VALIDATE_TIMEOUT_MS);
-    log(`Calling /validate: ${url} for ${body.email}`);
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      clearTimeout(timer);
-      if (res.status === 401 || res.status === 403) {
-        warn(`Validation rejected by server: HTTP ${res.status}`);
-        return { authorized: false, reason: `http_${res.status}` };
-      }
-      if (!res.ok) {
-        warn(`Validation server error: HTTP ${res.status}`);
-        return { authorized: false, reason: "server_error" };
-      }
-      const data = await res.json();
-      if (typeof data["authorized"] !== "boolean") {
-        warn("Validate endpoint returned unexpected response shape", data);
-        return { authorized: false, reason: "invalid_response" };
-      }
-      return {
-        authorized: data["authorized"],
-        userId: typeof data["userId"] === "string" ? data["userId"] : void 0,
-        displayName: typeof data["displayName"] === "string" ? data["displayName"] : void 0,
-        role: typeof data["role"] === "string" ? data["role"] : void 0,
-        reason: typeof data["reason"] === "string" ? data["reason"] : void 0
-      };
-    } catch (err) {
-      clearTimeout(timer);
-      if (err.name === "AbortError") {
-        warn("Validate request timed out after", VALIDATE_TIMEOUT_MS, "ms");
-        return { authorized: false, reason: "timeout" };
-      }
-      logError("Validate network error:", err);
-      return { authorized: false, reason: "network_error" };
-    }
-  }
   async function validateUser(config, userIdentity) {
-    if (!userIdentity) {
-      log("validateUser: no Contentful session found in localStorage \u2014 extension will not activate");
-      return { authorized: false, reason: "no_session" };
-    }
-    log(`validateUser: calling /validate for ${userIdentity.email}`);
-    const body = {
-      email: userIdentity.email,
-      name: userIdentity.name,
-      sub: userIdentity.sub,
-      source: "contentful-ai-writer-extension",
-      clientTimestamp: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    return callValidateEndpoint(config, body);
+    return { authorized: true, reason: "demo_mode" };
   }
 
   // src/content/selection.ts

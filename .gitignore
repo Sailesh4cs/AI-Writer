@@ -2,3 +2,5 @@ node_modules/
 build/
 .env.local
 .DS_Store
+extension/dist/*
+dist/

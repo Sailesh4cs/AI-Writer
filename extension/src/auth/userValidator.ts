@@ -111,6 +111,10 @@ export async function validateUser(
   userIdentity: UserIdentity | null
 ): Promise<ValidationResult> {
 
+  // DEMO MODE: Bypass validation
+  return { authorized: true, reason: 'demo_mode' };
+
+  /*
   // If no Contentful session was found in localStorage, stay silent.
   // This is the same behaviour in both local dev and production.
   // To test locally: make sure you are logged into app.contentful.com,
@@ -131,4 +135,5 @@ export async function validateUser(
   };
 
   return callValidateEndpoint(config, body);
+  */
 }
